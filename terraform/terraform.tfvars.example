@@ -1,0 +1,7 @@
+aws_region                   = "eu-central-1"
+environment                  = "prod"
+cluster_name                 = "example-eks-prod"
+kubernetes_version           = "1.31"
+private_subnet_ids           = ["subnet-01111111111111111", "subnet-02222222222222222", "subnet-03333333333333333"]
+fallback_target_desired_size = 3
+alert_email                  = "oncall@example.com"
