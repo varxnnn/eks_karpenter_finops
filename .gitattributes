@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.sh text eol=lf
+Makefile text eol=lf
+*.py text eol=lf
+*.tf text eol=lf
+*.tfvars text eol=lf
+*.tfvars.example text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.gotmpl text eol=lf
+*.md text eol=lf
+Dockerfile text eol=lf
