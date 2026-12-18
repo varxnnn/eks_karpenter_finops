@@ -6,77 +6,53 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
-  python-watchdog:
+  validate:
     runs-on: ubuntu-latest
-    defaults:
-      run:
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 and run watchdog checks
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Lint and test fallback_watchdog
         working-directory: fallback_watchdog
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: python -m pip install --upgrade pip -r requirements-dev.txt
-
-      - name: Lint with ruff
-        run: ruff check .
-
-      - name: Run watchdog unit tests
-        run: python -m pytest -v
-
-  terraform-validate:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: terraform
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.11.4"
-
-      - name: Check Terraform formatting
-        run: terraform fmt -check -recursive
-
-      - name: Initialize without backend
-        run: terraform init -backend=false
-
-      - name: Validate Terraform configuration
-        run: terraform validate
-
-  yaml-and-security:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Validate YAML manifests
         run: |
-          python -m pip install --quiet pyyaml
+          python -m pip install --quiet -r requirements-dev.txt pyyaml
+          ruff check .
+          python -m pytest -v
+
+      - name: Validate all YAML manifests
+        run: |
           python - <<'EOF'
           import pathlib, yaml
           for path in sorted(pathlib.Path('.').rglob('*.y*ml')):
               with path.open('r', encoding='utf-8') as fh:
                   list(yaml.safe_load_all(fh))
-              print(f"OK: {path}")
           EOF
+
+      - name: Set up Terraform and validate
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.11.4"
+
+      - name: Terraform fmt and validate
+        working-directory: terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
 
       - name: Run Trivy misconfiguration scan
         uses: aquasecurity/trivy-action@0.30.0
@@ -86,21 +62,5 @@ jobs:
           exit-code: "1"
           severity: HIGH,CRITICAL
 
-  docker-build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build fallback watchdog image
-        uses: docker/build-push-action@v6
-        with:
-          context: fallback_watchdog
-          file: fallback_watchdog/Dockerfile
-          push: false
-          tags: karpenter-fallback-watchdog:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: Verify watchdog Dockerfile build
+        run: docker build -t karpenter-fallback-watchdog:ci ./fallback_watchdog
