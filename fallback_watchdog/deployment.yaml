@@ -1,0 +1,90 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: karpenter-fallback-watchdog
+  namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: karpenter-fallback-watchdog-reader
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: karpenter-fallback-watchdog-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: karpenter-fallback-watchdog-reader
+subjects:
+  - kind: ServiceAccount
+    name: karpenter-fallback-watchdog
+    namespace: kube-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: karpenter-fallback-watchdog
+  namespace: kube-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: karpenter-fallback-watchdog
+  template:
+    metadata:
+      labels:
+        app: karpenter-fallback-watchdog
+    spec:
+      serviceAccountName: karpenter-fallback-watchdog
+      # Required: watchdog authenticates to the in-cluster Kubernetes API /api/v1/nodes endpoint.
+      automountServiceAccountToken: true
+      nodeSelector:
+        workload-class: system
+      tolerations:
+        - key: CriticalAddonsOnly
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: watchdog
+          image: public.ecr.aws/example/karpenter-fallback-watchdog:1.0.0
+          env:
+            - name: CLUSTER_NAME
+              value: example-eks-prod
+            - name: FALLBACK_NODEGROUP
+              value: example-eks-prod-fallback-compute
+            - name: TARGET_DESIRED_SIZE
+              value: "3"
+            - name: POLL_INTERVAL_SECONDS
+              value: "15"
+            - name: ZERO_NODE_GRACE_SECONDS
+              value: "45"
+            - name: SNS_TOPIC_ARN
+              value: arn:aws:sns:eu-central-1:123456789012:example-eks-prod-karpenter-fallback-alerts
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
