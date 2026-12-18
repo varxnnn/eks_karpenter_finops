@@ -1,0 +1,34 @@
+repositories: []
+
+helmDefaults:
+  atomic: true
+  cleanupOnFail: true
+  wait: true
+  timeout: 300
+
+releases:
+  - name: karpenter
+    namespace: kube-system
+    chart: oci://public.ecr.aws/karpenter/karpenter
+    version: {{ env "KARPENTER_VERSION" | default "1.2.1" }}
+    values:
+      - serviceAccount:
+          name: karpenter
+        settings:
+          clusterName: {{ env "CLUSTER_NAME" | default "example-eks-prod" }}
+          interruptionQueue: {{ env "INTERRUPTION_QUEUE" | default "example-eks-prod-karpenter-interruption" }}
+        replicas: 2
+        nodeSelector:
+          workload-class: system
+        tolerations:
+          - key: CriticalAddonsOnly
+            operator: Equal
+            value: "true"
+            effect: NoSchedule
+        controller:
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
